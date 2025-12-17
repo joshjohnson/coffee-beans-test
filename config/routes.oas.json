@@ -1,0 +1,474 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Spin Coffee Store API",
+    "version": "1.1.0",
+    "description": "Backend APIs for the Spin + Python coffee store demo.\n\n- Products and reviews are stored in KV.\n- Cart endpoints are cookie-based and primarily intended for browser flows.\n- Recommendations proxy a RAG pipeline over reviews."
+  },
+  "servers": [
+    {
+      "url": "https://ac54222f-471d-492d-8cfe-b1c0e99d5e38.fwf.app",
+      "description": "Production"
+    },
+    {
+      "url": "http://127.0.0.1:3000",
+      "description": "Local Spin"
+    }
+  ],
+  "paths": {
+    "/api/products": {
+      "get": {
+        "summary": "List products",
+        "description": "Returns the list of coffee products from KV.",
+        "responses": {
+          "200": {
+            "description": "A list of products.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "c9e52158-d17f-4bd6-80eb-49d78a5731aa",
+        "x-zuplo-route": {
+          "corsPolicy": "none",
+          "handler": {
+            "export": "urlForwardHandler",
+            "module": "$import(@zuplo/runtime)",
+            "options": {
+              "baseUrl": "https://ac54222f-471d-492d-8cfe-b1c0e99d5e38.fwf.app"
+            }
+          },
+          "policies": {
+            "inbound": [
+              "custom-code-inbound"
+            ]
+          }
+        }
+      }
+    },
+    "/api/debug/products": {
+      "get": {
+        "summary": "Raw products debug endpoint",
+        "description": "Returns raw products JSON from KV. Intended for debugging, not for production clients.",
+        "responses": {
+          "200": {
+            "description": "Raw products array.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Product"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No products exist in KV."
+          }
+        },
+        "operationId": "40767924-0be0-43ea-8c27-35068e23c924"
+      }
+    },
+    "/api/cart": {
+      "get": {
+        "summary": "Get cart details (cookie-based)",
+        "description": "Returns the current cart, derived from the `cart` cookie and product data in KV.\n\nThis endpoint is primarily intended for browser-based flows where the\n`cart` cookie is automatically sent. To use it programmatically, you must\nsend the same cookie format that the storefront uses.",
+        "parameters": [
+          {
+            "name": "Cookie",
+            "in": "header",
+            "description": "`cart` cookie containing URL-encoded JSON map of productId to quantity,\ne.g. `cart=%7B%22espresso%22%3A2%7D`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cart contents and totals.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartResponse"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "e8533c5f-13b7-4a8a-a9cb-ea2dc932e9c7"
+      }
+    },
+    "/api/cart/add/{productId}": {
+      "get": {
+        "summary": "Add item to cart (cookie-based)",
+        "description": "Increments the quantity of the given product in the cart (stored in the `cart` cookie),\nthen redirects to `/cart`.\n\nIntended for browser navigation, not for machine-to-machine clients.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirects to `/cart` after updating the cart.",
+            "headers": {
+              "Location": {
+                "description": "Redirect target, typically `/cart`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "b96d6582-74c9-453b-b52d-27928302cc0c"
+      }
+    },
+    "/api/cart/clear": {
+      "get": {
+        "summary": "Empty the cart (cookie-based)",
+        "description": "Clears the `cart` cookie and redirects to `/cart`.\n\nIntended for browser navigation, not for machine-to-machine clients.",
+        "responses": {
+          "302": {
+            "description": "Redirects to `/cart` after clearing the cart.",
+            "headers": {
+              "Location": {
+                "description": "Redirect target, typically `/cart`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "a4daee4d-0edf-495f-9797-360168c9ccb0"
+      }
+    },
+    "/api/time": {
+      "get": {
+        "summary": "Get server time",
+        "description": "Returns the current server time from the Python component.",
+        "responses": {
+          "200": {
+            "description": "Current time in ISO-8601 format.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "now": {
+                      "type": "string",
+                      "example": "PYTHON::2025-01-20T14:23:41Z"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "d471b97d-9091-4c33-8c1b-48e97e2e3a78"
+      }
+    },
+    "/api/reviews": {
+      "get": {
+        "summary": "List all reviews",
+        "description": "Returns all reviews stored in KV.\n\nUseful for offline analysis or tooling (e.g. MCP tools building their own\nrecommendation logic).",
+        "responses": {
+          "200": {
+            "description": "All reviews.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Review"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "4b185664-b173-403d-8c13-2ad233fa3dcb"
+      }
+    },
+    "/api/reviews/{productId}": {
+      "get": {
+        "summary": "List reviews for a specific product",
+        "description": "Returns all reviews associated with the given product ID.",
+        "parameters": [
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reviews for the product.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Review"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "operationId": "e0aa8b99-b56d-4688-ac05-7ce60ed16a2e"
+      }
+    },
+    "/api/recommend": {
+      "post": {
+        "summary": "Get coffee recommendation based on user preferences",
+        "description": "Calls a RAG pipeline over reviews to recommend coffees based on a natural\nlanguage prompt (user taste preference).\n\nThis endpoint is the primary integration point for tools (e.g. MCP) and\nthe Recommendations page in the storefront.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecommendRequest"
+              }
+            },
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "User's taste description."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Recommendation successfully generated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecommendResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid prompt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Downstream recommendation service error or unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "3e58aa8e-3c0a-41df-b500-0e1bcbacdc86"
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Product": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "priceCents"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "espresso"
+          },
+          "name": {
+            "type": "string",
+            "example": "Midnight Espresso"
+          },
+          "description": {
+            "type": "string",
+            "example": "Dark roast with rich chocolate and caramel notes."
+          },
+          "priceCents": {
+            "type": "integer",
+            "example": 1299
+          }
+        }
+      },
+      "Review": {
+        "type": "object",
+        "required": [
+          "id",
+          "productId",
+          "rating",
+          "summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "r1"
+          },
+          "productId": {
+            "type": "string",
+            "example": "espresso"
+          },
+          "rating": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 5,
+            "example": 5
+          },
+          "summary": {
+            "type": "string",
+            "example": "Big bold espresso"
+          },
+          "body": {
+            "type": "string",
+            "example": "Very intense, chocolatey espresso. Great for lattes and cappuccinos."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2025-01-20T10:00:00Z"
+          },
+          "author": {
+            "type": "string",
+            "example": "alice@example.com"
+          }
+        }
+      },
+      "CartItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "priceCents",
+          "quantity",
+          "lineTotalCents"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "espresso"
+          },
+          "name": {
+            "type": "string",
+            "example": "Midnight Espresso"
+          },
+          "description": {
+            "type": "string"
+          },
+          "priceCents": {
+            "type": "integer",
+            "example": 1299
+          },
+          "quantity": {
+            "type": "integer",
+            "example": 2
+          },
+          "lineTotalCents": {
+            "type": "integer",
+            "example": 2598
+          }
+        }
+      },
+      "CartResponse": {
+        "type": "object",
+        "required": [
+          "items",
+          "totalCents",
+          "cartCount"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartItem"
+            }
+          },
+          "totalCents": {
+            "type": "integer",
+            "example": 2598
+          },
+          "cartCount": {
+            "type": "integer",
+            "example": 2
+          }
+        }
+      },
+      "RecommendRequest": {
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "description": "Free-form description of the user's coffee preferences,\ne.g. \"I like bright, fruity coffees with citrus and floral notes.\"",
+            "example": "I like bright, fruity coffees with citrus notes."
+          }
+        }
+      },
+      "RecommendResponse": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "Natural language recommendation produced by the RAG pipeline.",
+            "example": "Based on your preference for bright, fruity coffees with citrus notes, Ethiopia Yirgacheffe is a great choice. It has a light body with jasmine and citrus character and works very well as a pour-over."
+          },
+          "error": {
+            "type": "string",
+            "description": "Optional error description, present when no recommendation was produced."
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "example": "prompt is required"
+          },
+          "status": {
+            "type": "integer",
+            "example": 502
+          }
+        }
+      }
+    }
+  }
+}
