@@ -13,6 +13,6 @@ export default async function policy(
   // your policy code goes here, and can use the options to perform any
   // configuration
   // See the docs: https://www.zuplo.com/docs/policies/custom-code-inbound
-  context.log.log(`hello world ${request.url}`)
+  context.log.log(`hello world 2 ${request.url}`)
   return request;
 }
